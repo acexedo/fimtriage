@@ -1,0 +1,35 @@
+{
+ "files": 2100,
+ "data_mb": 5.4,
+ "tripwire_init": {
+  "wall_s": 3.136,
+  "cpu_s": 1.125
+ },
+ "tripwire_check_0_changes": {
+  "wall_s": 0.977,
+  "cpu_s": 0.972
+ },
+ "layer_init": {
+  "wall_s": 0.372,
+  "cpu_s": 0.323
+ },
+ "snapshot_store_mb": 3.82,
+ "tripwire_check_100_changes": {
+  "wall_s": 0.581,
+  "cpu_s": 0.579
+ },
+ "layer_triage_100_changes_end_to_end": {
+  "wall_s": 4.019,
+  "cpu_s": 3.871
+ },
+ "layer_triage_peak_rss_mb": 23.8,
+ "layer_tiers": {
+  "suppress": 50,
+  "critical": 50
+ },
+ "per_object_ms": {
+  "median": 30.795,
+  "p95": 40.088,
+  "max": 46.699
+ }
+}

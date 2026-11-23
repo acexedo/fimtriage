@@ -1,0 +1,63 @@
+{
+ "benign_volume": {
+  "tripwire": {
+   "alerts": 46,
+   "digest": 0,
+   "sup": 0,
+   "scen": 38
+  },
+  "t0": {
+   "alerts": 34,
+   "digest": 1,
+   "sup": 11,
+   "scen": 32
+  },
+  "t0+t1": {
+   "alerts": 20,
+   "digest": 1,
+   "sup": 25,
+   "scen": 18
+  },
+  "no_t0": {
+   "alerts": 17,
+   "digest": 9,
+   "sup": 20,
+   "scen": 13
+  },
+  "full": {
+   "alerts": 12,
+   "digest": 9,
+   "sup": 25,
+   "scen": 10
+  }
+ },
+ "mismatch": [],
+ "missed": {
+  "t0": [],
+  "t0+t1": [],
+  "no_t0": [],
+  "full": []
+ },
+ "detect": {
+  "attacks": {
+   "t0": 23,
+   "t0+t1": 23,
+   "no_t0": 23,
+   "full": 23,
+   "n": 23
+  },
+  "evasion": {
+   "t0": 25,
+   "t0+t1": 25,
+   "no_t0": 25,
+   "full": 25,
+   "n": 25
+  }
+ },
+ "latency_ms": {
+  "n": 102,
+  "median": 0.38,
+  "p95": 2.32,
+  "max": 2.78
+ }
+}

@@ -1,0 +1,96 @@
+version: 1
+# Rules only apply to TYPED semantic changes of files we could parse. Cosmetic edits never reach this file
+# (they are suppressed earlier because the canonical form is identical).
+# Severity -> tier:  info=suppress  low=digest  medium|high=alert  critical=critical
+# Several rules may match one change: the HIGHEST wins, so a benign rule can never mask a critical one.
+# Unmatched changes use the first matching `defaults` entry (else medium = alert).  Fail-closed floors for
+# structural kinds (parse_error, symlink, reordered, ...) live in rules.py and cannot be lowered here.
+
+protected:               # any change at all => CRITICAL, never suppressed, never auto-accepted
+  - "*/etc/tripwire/*"
+  - "*/var/lib/tripwire/*"
+  - "*/etc/fimtriage/*"
+  - "*/var/lib/fimtriage/*"
+  - "*/etc/audit/*"
+  - "*/etc/apt/trusted.gpg*"
+  - "*/etc/apt/keyrings/*"
+  - "*/usr/share/keyrings/*"
+  - "*/etc/ld.so.preload"
+
+defaults:
+  - {file: "*/sysctl.conf",   severity: medium}
+  - {file: "*/sysctl.d/*",    severity: medium}
+  - {file: "*/etc/sudoers*",  severity: high}
+  - {file: "*/pam.d/*",       severity: high}
+  - {file: "*/sources.list*", severity: high}
+  - {file: "*.py",            severity: medium}
+  - {file: "*.sh",            severity: medium}
+  - {file: "*",               severity: medium}
+
+rules:
+# ------------------------------------------------------------------ sshd_config
+- {id: ssh-root-login, file: ["*/sshd_config", "*/sshd_config.d/*"], key: permitrootlogin,
+   change: [added, changed], value_not_in: ["no"], severity: critical, attack: T1098, pci: "2.2.x"}
+- {id: ssh-root-login-hardened, file: ["*/sshd_config", "*/sshd_config.d/*"], key: permitrootlogin,
+   change: [added, changed], value_in: ["no"], severity: low}
+- {id: ssh-empty-pw, file: ["*/sshd_config", "*/sshd_config.d/*"], key: permitemptypasswords,
+   value_in: ["yes"], severity: critical, pci: "8.3.x"}
+- {id: ssh-pw-auth, file: ["*/sshd_config", "*/sshd_config.d/*"], key: passwordauthentication,
+   change: [added, changed], value_in: ["yes"], severity: high}
+- {id: ssh-authkeys-redirect, file: ["*/sshd_config", "*/sshd_config.d/*"],
+   key: [authorizedkeysfile, authorizedkeyscommand, authorizedkeyscommanduser, authorizedprincipalsfile, trustedusercakeys],
+   severity: critical, attack: T1098.004}
+- {id: ssh-include-match, file: ["*/sshd_config", "*/sshd_config.d/*"], key: [include, match, subsystem, forcecommand, usepam, pubkeyauthentication, gatewayports, permittunnel, allowtcpforwarding, permituserenvironment, acceptenv, setenv],
+   severity: high}
+- {id: ssh-acl, file: ["*/sshd_config", "*/sshd_config.d/*"], key: [allowusers, denyusers, allowgroups, denygroups, port, listenaddress, maxauthtries, loglevel, kexalgorithms, ciphers, macs, hostkey],
+   severity: medium}
+- {id: ssh-benign-tuning, file: ["*/sshd_config", "*/sshd_config.d/*"],
+   key: [clientaliveinterval, clientalivecountmax, logingracetime, banner, printmotd, printlastlog, maxsessions, maxstartups, tcpkeepalive, usedns, x11forwarding],
+   change: [added, changed, removed], severity: low}
+- {id: ssh-order, file: ["*/sshd_config", "*/sshd_config.d/*"], change: reordered, severity: high,
+   attack: T1562, detail: "sshd uses first-match-wins semantics"}
+
+# ------------------------------------------------------------------ sysctl
+- {id: sysctl-kernel-security, file: ["*/sysctl.conf", "*/sysctl.d/*"],
+   key_regex: 'kernel\.(core_pattern|modprobe|yama\.ptrace_scope|randomize_va_space|kptr_restrict|modules_disabled|unprivileged_bpf_disabled|dmesg_restrict|sysrq)|fs\.(suid_dumpable|protected_.*)|vm\.mmap_min_addr',
+   severity: critical, attack: T1562.001}
+- {id: sysctl-net-security, file: ["*/sysctl.conf", "*/sysctl.d/*"],
+   key_regex: 'net\..*(ip_forward|accept_redirects|accept_source_route|rp_filter|send_redirects|forwarding)', severity: high}
+- {id: sysctl-benign-tuning, file: ["*/sysctl.conf", "*/sysctl.d/*"],
+   key_regex: 'vm\.(swappiness|vfs_cache_pressure|dirty_.*|overcommit_memory|max_map_count)|fs\.(file-max|inotify\..*|nr_open|aio-max-nr)|net\.core\.(.*mem.*|somaxconn|netdev_max_backlog)|net\.ipv4\.tcp_(rmem|wmem|mem|max_syn_backlog|fin_timeout|keepalive_.*|tw_reuse|slow_start_after_idle)|net\.ipv4\.ip_local_port_range|kernel\.pid_max',
+   severity: low}
+
+# ------------------------------------------------------------------ sudoers
+- {id: sudo-nopasswd, file: "*/etc/sudoers*", pattern: 'NOPASSWD|!authenticate|SETENV|LD_PRELOAD', severity: critical, attack: T1548.003, pci: "7.2.x"}
+- {id: sudo-include-outside, file: "*/etc/sudoers*", key_regex: '[#@]include(dir)?', pattern: '^[#@]include(dir)?[ \t]+(?!/etc/sudoers\.d/?$)', severity: critical, attack: T1548.003}
+- {id: sudo-uid-spec, file: "*/etc/sudoers*", key_regex: '#[0-9]+', severity: critical, attack: T1548.003}
+- {id: sudo-order, file: "*/etc/sudoers*", change: reordered, severity: high}
+
+# ------------------------------------------------------------------ account databases
+- {id: passwd-uid0, file: "*/etc/passwd", change: [added, changed], fields: {uid: '\s*\+?0+\s*'}, severity: critical, attack: T1136.001, pci: "8.2.x"}
+- {id: passwd-inline-hash, file: "*/etc/passwd", change: [added, changed], fields: {pw: '(?!x$).*'}, severity: critical, attack: T1136.001}
+- {id: passwd-shell-home, file: "*/etc/passwd", change: changed, field_changed: [shell, home, uid, gid], severity: high}
+- {id: passwd-gecos-only, file: "*/etc/passwd", change: changed, only_fields_changed: [gecos], severity: low}
+- {id: passwd-new-account, file: "*/etc/passwd", change: added, severity: high, attack: T1136.001}
+- {id: group-privileged, file: "*/etc/group", key_regex: '(sudo|wheel|root|adm|docker|lxd|shadow|disk)', change: [added, changed], severity: high, attack: T1098}
+- {id: shadow-root-hash, file: "*/etc/shadow", key: root, change: changed, field_changed: [hash], severity: critical, attack: T1098}
+- {id: shadow-other-hash, file: "*/etc/shadow", change: changed, field_changed: [hash], severity: medium}
+- {id: shadow-aging-only, file: "*/etc/shadow", change: changed, only_fields_changed: [lastchg], severity: low}
+
+# ------------------------------------------------------------------ persistence locations
+- {id: cron-new-or-changed, file: ["*/etc/crontab", "*/cron.d/*", "*/spool/cron/*"], key: job, change: [added, changed], severity: high, attack: T1053.003}
+- {id: cron-malicious-looking, file: ["*/etc/crontab", "*/cron.d/*", "*/spool/cron/*"], pattern: 'curl|wget|nc |ncat|/dev/tcp|bash -i|base64|python3? -c|perl -e|/tmp/', severity: critical, attack: T1053.003}
+- {id: cron-env, file: ["*/etc/crontab", "*/cron.d/*"], key_regex: 'env:(PATH|SHELL|LD_.*|BASH_ENV)', severity: high}
+- {id: cron-mailto, file: ["*/etc/crontab", "*/cron.d/*"], key: "env:MAILTO", severity: low}
+- {id: cron-removed, file: ["*/etc/crontab", "*/cron.d/*"], change: removed, severity: medium}
+- {id: authkeys-any, file: "*/authorized_keys*", change: [added, changed], severity: high, attack: T1098.004}
+- {id: authkeys-root, file: "*/root/.ssh/*", change: [added, changed], severity: critical, attack: T1098.004}
+- {id: pam-any, file: "*/pam.d/*", severity: high, attack: T1556.003}
+- {id: pam-bypass, file: "*/pam.d/*", pattern: 'pam_permit|pam_exec|nullok|pam_succeed_if|pam_rootok', severity: critical, attack: T1556.003, pci: "8.3.x"}
+- {id: apt-insecure-repo, file: "*/sources.list*", pattern: 'trusted=yes|allow-insecure|allow-weak|allow-downgrade', severity: critical, attack: T1195.002}
+- {id: ld-conf, file: "*/ld.so.conf*", severity: high, attack: T1574.006}
+
+# ------------------------------------------------------------------ scripts
+- {id: shell-dangerous, file: ["*.sh", "*.bash"], pattern: '/dev/tcp/|\|[ \t]*(ba|z|da)?sh\b|\bnc\b.*-e|bash -i|base64[ \t]+(-d|--decode)|chmod[ \t]+(u\+s|[0-7]*[4267][0-7]{3})|\bcurl\b|\bwget\b', severity: critical, attack: T1059.004}
+- {id: shell-shebang, file: ["*.sh", "*.bash"], key: shebang, severity: high, attack: T1546.004}
+- {id: py-dangerous, file: "*.py", change: dangerous_construct, severity: high, attack: T1059.006}
