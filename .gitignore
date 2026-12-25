@@ -1,0 +1,6 @@
+node_modules/
+__pycache__/
+web/dist/
+web/public/py/
+web/src/night.json
+*.key

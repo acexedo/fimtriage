@@ -111,6 +111,15 @@ class Store:
             raise TamperError(f"snapshot object corrupted/tampered for {path}")
         return data
 
+    def blob(self, h: str) -> bytes | None:
+        """An earlier version by its hash, if it was kept and is still intact."""
+        try:
+            with open(self._opath(h), "rb") as f:
+                data = f.read()
+        except OSError:
+            return None
+        return data if h and sha256(data) == h else None
+
     def entry(self, path):
         return self.entries.get(path)
 

@@ -33,6 +33,8 @@ PKG_DIR = os.path.dirname(os.path.abspath(__file__))
 # ------------------------------------------------------------------ self-integrity (I5)
 def _seal_files(rules_path: str) -> list[str]:
     fs = [os.path.join(PKG_DIR, f) for f in sorted(os.listdir(PKG_DIR)) if f.endswith(".py")]
+    for d, _, names in sorted(os.walk(os.path.join(PKG_DIR, "web"))):     # a doctored screen could hide a finding
+        fs += [os.path.join(d, f) for f in sorted(names)]
     return fs + [os.path.abspath(rules_path)]
 
 
@@ -152,7 +154,10 @@ class Engine:
 
     def triage(self, objs: list[Obj]) -> list[Event]:
         evs = [self.evaluate(o.path, o.kind) for o in objs]
-        if self.auto_accept:
+        if self.tamper and not evs:      # a doctored index can hide every change from a scan, but not the doctoring itself
+            evs = [self.evaluate(os.path.join(self.store.root, "index.json"), "modified")]
+        # Never sign an index that failed its own check: that would turn a tampered baseline into a trusted one.
+        if self.auto_accept and not self.tamper:
             self.store.save()
         return evs
 
@@ -281,8 +286,13 @@ class Engine:
         return ch, "", ""
 
     # -------------------------------------------------------------- baseline management
+    def _sound(self):
+        if self.tamper:
+            raise TamperError(f"refusing to touch the baseline: {self.tamper}")
+
     def accept(self, path: str):
         """Human decision: take the file as it is now as the new signed baseline."""
+        self._sound()
         st = os.lstat(path)
         link = os.readlink(path) if stat.S_ISLNK(st.st_mode) else None
         meta = meta_of(st, link)
@@ -294,6 +304,7 @@ class Engine:
         self.store.save()
 
     def restore(self, path: str, quarantine: bool = True):
+        self._sound()
         old = self.store.entry(path)
         data = self.store.get(path)
         if old is None or data is None:

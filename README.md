@@ -1,7 +1,10 @@
-# fimtriage: a semantic-delta triage layer for Tripwire
+# FIM Triage
 
-Tripwire answers *"did the bytes change?"* `fimtriage` answers *"did the **meaning** change, and does it matter for security?"*
-It sits behind a host-based FIM, takes the list of changed files from a real Tripwire report, and routes each file to one of four tiers:
+Tripwire says which files on a server changed. Most nights that is a long list of comments, spacing and package updates, with
+the one change that matters somewhere inside. FIM Triage reads the old and new version of every file on that list, works out
+whether the *meaning* changed, and shows the few that need a person.
+
+On the 86 recorded scenarios it cuts false alerts from 46 to 12 and catches all 23 attacks and all 25 attempts to slip past it.
 
 | tier | meaning | what happens |
 |---|---|---|
@@ -28,8 +31,32 @@ tripwire --check -r /tmp/run.twr                                 # your normal T
 python -m fimtriage triage --store /var/lib/fimtriage --key /etc/fimtriage/hmac.key --rules rules.yaml --twr /tmp/run.twr
 python -m fimtriage digest --store /var/lib/fimtriage            # daily low-priority digest
 python -m fimtriage accept PATH ...                              # human accepts a reviewed change as the new baseline
+python -m fimtriage seal ...                                     # after you update the tool or its rules
 python -m fimtriage verify-self ...                              # check layer + rules + snapshot integrity
 ```
+### The screen
+
+```bash
+sudo python -m fimtriage ui --rules rules.yaml                   # opens in your browser, on this machine only
+python -m fimtriage ui --demo                                    # the same screen on a made-up computer
+```
+It shows the last check, what each change means and the exact lines, and lets you keep a change or put the old file back.
+Changed files are set aside, never deleted. A nightly `fimtriage triage` run shows up here in the morning. On a remote server,
+reach it through SSH: `ssh -L 8765:127.0.0.1:8765 you@server`.
+
+### The online demo
+
+`web/` is the screen, and the demo runs the real Python engine in the browser. Every scenario can be tried there, and any file
+edited by hand.
+
+```bash
+cd web && npm install
+npm run dev                                                      # the demo
+npm run tool                                                     # rebuild the screen that ships in fimtriage/web
+```
+
+### Notes
+
 `--scan` runs without Tripwire (compares directly to the signed snapshot). `--heal` restores CRITICAL files from the snapshot and quarantines the attacker version (off by default).
 
 Note: the layer does not run `tripwire --update`; Tripwire's own database still needs its normal passphrase-protected update after review.
@@ -37,7 +64,7 @@ Note: the layer does not run `tripwire --update`; Tripwire's own database still 
 ## Reproduce the experiments
 
 ```bash
-python -m unittest discover -s tests -v                          # 18 invariant tests
+python -m unittest discover -s tests -v                          # the invariants, the screen and the demo
 cd experiments
 python run_scenarios.py        # needs root + `apt install tripwire`; 86 scenarios, real Tripwire reports
 python fuzz.py 300             # 2 x 300 mutants per file type
@@ -46,7 +73,7 @@ python analyze.py              # tables used in the report
 ```
 
 ## Layout
-`fimtriage/` code · `rules.yaml` · `tests/` · `experiments/` (fixtures, scenarios, runners, `results/`).
+`fimtriage/` the tool (`desk.py` and `ui.py` are behind the screen) · `web/` the screen · `demo/` the made-up computer · `rules.yaml` · `tests/` · `experiments/` (fixtures, scenarios, runners, `results/`).
 
 ## Known limits
 See the report. Short version: rules are hand-written; the workload is synthetic; md5 provenance on Debian is weak; TOCTOU between Tripwire's scan and our read is only partly mitigated; kernel-level compromise is out of scope; RPM provenance is implemented but untested; no process attribution (that is the Method-2 extension).
